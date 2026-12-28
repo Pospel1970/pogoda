@@ -10,11 +10,11 @@
   #main { display: flex; align-items: center; justify-content: center; gap: 6vmin; }
   #icon svg { width: 34vmin; height: 34vmin; }
   #temp { color: #fff; font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 34vmin; line-height: 1; }
-  #wind { display: flex; align-items: center; gap: 3vmin; margin-top: 5vmin; }
-  #windarrow svg { width: 14vmin; height: 14vmin; }
-  #windspeed { color: #fff; font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 12vmin; line-height: 1; }
-  #windspeed span { font-size: 6vmin; color: #999; }
-  #geo { position: absolute; bottom: 2vmin; left: 0; width: 100%; text-align: center; color: #555; font-family: Arial, Helvetica, sans-serif; font-size: 4.5vmin; }
+  #wind { display: flex; align-items: center; gap: 4vmin; margin-top: 5vmin; }
+  #windarrow svg { width: 13vmin; height: 13vmin; }
+  #windtxt { color: #fff; font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 12vmin; line-height: 1; }
+  #windtxt .dir { color: #FFD400; }
+  #windtxt span { font-size: 6vmin; color: #999; }
 </style>
 </head>
 <body>
@@ -25,10 +25,9 @@
   </div>
   <div id="wind">
     <div id="windarrow"></div>
-    <div id="windspeed">-- <span>м/с</span></div>
+    <div id="windtxt"><span class="dir">--</span> -- <span>м/с</span></div>
   </div>
 </div>
-<div id="geo">...</div>
 <script>
 function iconSun(y) {
   return '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20" fill="' + y + '"/>' +
@@ -84,16 +83,18 @@ function arrowSvg(deg) {
     '<g fill="#fff"><path d="M50 4 L34 26 L66 26 Z"/>' +
     '<path d="M50 96 L34 74 L66 74 Z"/></g></svg>';
 }
+function dirName(deg) {
+  var names = ['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'];
+  return names[Math.round(deg / 45) % 8];
+}
 function pickIcon(code) {
-  var s = iconSun('#FFD400'), sc = iconSunCloud(), c = iconCloud('#fff'),
-      r = iconRain(), sn = iconSnow('#fff'), st = iconStorm();
-  if (code === 0) return s;
-  if (code === 1 || code === 2) return sc;
-  if (code === 3 || code === 45 || code === 48) return c;
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return r;
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return sn;
-  if (code >= 95) return st;
-  return sc;
+  if (code === 0) return iconSun('#FFD400');
+  if (code === 1 || code === 2) return iconSunCloud();
+  if (code === 3 || code === 45 || code === 48) return iconCloud('#fff');
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return iconRain();
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return iconSnow();
+  if (code >= 95) return iconStorm();
+  return iconSunCloud();
 }
 function loadWeather(lat, lon) {
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat +
@@ -108,13 +109,12 @@ function loadWeather(lat, lon) {
       var d = JSON.parse(x.responseText).current;
       document.getElementById('temp').innerHTML = Math.round(d.temperature_2m) + '&deg;';
       document.getElementById('icon').innerHTML = pickIcon(d.weather_code);
-      document.getElementById('windspeed').innerHTML =
+      document.getElementById('windtxt').innerHTML =
+        '<span class="dir">' + dirName(d.wind_direction_10m) + '</span> ' +
         Math.round(d.wind_speed_10m) + ' <span>м/с</span>';
       document.getElementById('windarrow').innerHTML = arrowSvg((d.wind_direction_10m + 180) % 360);
-      document.getElementById('geo').innerHTML = lat.toFixed(2) + ', ' + lon.toFixed(2);
-    } catch (e) { document.getElementById('geo').innerHTML = 'ошибка данных'; }
+    } catch (e) {}
   };
-  x.onerror = function () { document.getElementById('geo').innerHTML = 'нет связи'; };
   x.send();
 }
 function getPos() {
