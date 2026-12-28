@@ -1,130 +1,139 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Погода</title>
 <style>
-  html, body {
-    margin: 0; padding: 0;
-    width: 100%; height: 100%;
-    background: #000;
-    color: #fff;
-    font-family: Arial, sans-serif;
-    overflow: hidden;
-  }
-  .box {
-    width: 100%; height: 100%;
-    display: -webkit-box;
-    display: box;
-    -webkit-box-orient: vertical;
-    -webkit-box-pack: center;
-    -webkit-box-align: center;
-    text-align: center;
-  }
-  .temp {
-    font-size: 34vh;
-    line-height: 1;
-    font-weight: bold;
-  }
-  .city {
-    font-size: 8vh;
-    color: #ccc;
-    margin-top: 2vh;
-  }
-  .err {
-    font-size: 10vh;
-    color: #888;
-  }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  #wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; }
+  #main { display: flex; align-items: center; justify-content: center; gap: 6vmin; }
+  #icon svg { width: 34vmin; height: 34vmin; }
+  #temp { color: #fff; font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 34vmin; line-height: 1; }
+  #wind { display: flex; align-items: center; gap: 3vmin; margin-top: 5vmin; }
+  #windarrow svg { width: 14vmin; height: 14vmin; }
+  #windspeed { color: #fff; font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 12vmin; line-height: 1; }
+  #windspeed span { font-size: 6vmin; color: #999; }
+  #geo { position: absolute; bottom: 2vmin; left: 0; width: 100%; text-align: center; color: #555; font-family: Arial, Helvetica, sans-serif; font-size: 4.5vmin; }
 </style>
 </head>
 <body>
-<div class="box" id="box"><div class="err">...</div></div>
-<script type="text/javascript">
-// ===== НАСТРОЙКИ =====
-// Если хочешь жёсткую привязку к точке — впиши координаты вместо null:
-// пример для Новосибирска: 55.0302, 82.9204
-var FIXED_LAT = null;
-var FIXED_LON = null;
-var FALLBACK_LAT = 55.0302;   // запасной вариант: Новосибирск
-var FALLBACK_LON = 82.9204;
-var REFRESH_MS = 3600 * 1000; // обновление раз в час
-var RELOAD_MS = 6 * 3600 * 1000; // перезагрузка страницы раз в 6 часов
-
-function getJSON(url, cb) {
-  try {
-    var xhr = new XMLHttpRequest();
-    xhr.open('GET', url, true);
-    xhr.timeout = 15000;
-    xhr.onreadystatechange = function () {
-      if (xhr.readyState === 4) {
-        if (xhr.status === 200) {
-          try { cb(null, JSON.parse(xhr.responseText)); }
-          catch (e) { cb(e); }
-        } else {
-          cb(new Error('HTTP ' + xhr.status));
-        }
-      }
-    };
-    xhr.send();
-  } catch (e) { cb(e); }
+<div id="wrap">
+  <div id="main">
+    <div id="icon"></div>
+    <div id="temp">--&deg;</div>
+  </div>
+  <div id="wind">
+    <div id="windarrow"></div>
+    <div id="windspeed">-- <span>м/с</span></div>
+  </div>
+</div>
+<div id="geo">...</div>
+<script>
+function iconSun(y) {
+  return '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20" fill="' + y + '"/>' +
+    '<g stroke="' + y + '" stroke-width="7" stroke-linecap="round">' +
+    '<line x1="50" y1="8" x2="50" y2="22"/><line x1="50" y1="78" x2="50" y2="92"/>' +
+    '<line x1="8" y1="50" x2="22" y2="50"/><line x1="78" y1="50" x2="92" y2="50"/>' +
+    '<line x1="21" y1="21" x2="31" y2="31"/><line x1="69" y1="69" x2="79" y2="79"/>' +
+    '<line x1="21" y1="79" x2="31" y2="69"/><line x1="69" y1="31" x2="79" y2="21"/>' +
+    '</g></svg>';
 }
-
-function wmoIcon(code) {
-  if (code === 0) return '\u2600';          // ясно
-  if (code === 1 || code === 2) return '\u26C5'; // переменная облачность
-  if (code === 3) return '\u2601';          // пасмурно
-  if (code >= 45 && code <= 48) return '\u2601';
-  if (code >= 51 && code <= 67) return '\u2614'; // дождь
-  if (code >= 71 && code <= 77) return '\u2744'; // снег
-  if (code >= 80 && code <= 82) return '\u2614';
-  if (code >= 85 && code <= 86) return '\u2744';
-  if (code >= 95) return '\u26C8';          // гроза
-  return '\u2600';
+function iconCloud(c) {
+  return '<svg viewBox="0 0 100 100"><g fill="' + c + '">' +
+    '<ellipse cx="50" cy="58" rx="30" ry="20"/>' +
+    '<circle cx="34" cy="48" r="15"/><circle cx="58" cy="42" r="19"/></g></svg>';
 }
-
-function showTemp(lat, lon) {
+function iconSunCloud() {
+  return '<svg viewBox="0 0 100 100">' +
+    '<circle cx="66" cy="30" r="12" fill="#FFD400"/>' +
+    '<g stroke="#FFD400" stroke-width="5" stroke-linecap="round">' +
+    '<line x1="66" y1="8" x2="66" y2="14"/><line x1="88" y1="30" x2="94" y2="30"/>' +
+    '<line x1="82" y1="14" x2="86" y2="10"/></g>' +
+    '<g fill="#fff"><ellipse cx="42" cy="62" rx="28" ry="18"/>' +
+    '<circle cx="30" cy="52" r="13"/><circle cx="50" cy="47" r="16"/></g></svg>';
+}
+function iconRain() {
+  return '<svg viewBox="0 0 100 100">' +
+    '<g fill="#fff"><ellipse cx="50" cy="42" rx="28" ry="18"/>' +
+    '<circle cx="36" cy="33" r="13"/><circle cx="58" cy="28" r="16"/></g>' +
+    '<g fill="#4FC3F7"><path d="M34 66 l-6 14 a8 8 0 0 0 12 0 z"/>' +
+    '<path d="M52 66 l-6 14 a8 8 0 0 0 12 0 z"/>' +
+    '<path d="M70 66 l-6 14 a8 8 0 0 0 12 0 z"/></g></svg>';
+}
+function iconSnow() {
+  return '<svg viewBox="0 0 100 100"><g stroke="#fff" stroke-width="8" stroke-linecap="round">' +
+    '<line x1="50" y1="10" x2="50" y2="90"/><line x1="15" y1="30" x2="85" y2="70"/>' +
+    '<line x1="85" y1="30" x2="15" y2="70"/>' +
+    '<line x1="38" y1="18" x2="50" y2="28"/><line x1="62" y1="18" x2="50" y2="28"/>' +
+    '<line x1="38" y1="82" x2="50" y2="72"/><line x1="62" y1="82" x2="50" y2="72"/>' +
+    '<line x1="24" y1="22" x2="33" y2="31"/><line x1="76" y1="78" x2="67" y2="69"/>' +
+    '<line x1="24" y1="78" x2="33" y2="69"/><line x1="76" y1="22" x2="67" y2="31"/>' +
+    '</g></svg>';
+}
+function iconStorm() {
+  return '<svg viewBox="0 0 100 100">' +
+    '<g fill="#fff"><ellipse cx="50" cy="40" rx="28" ry="18"/>' +
+    '<circle cx="36" cy="31" r="13"/><circle cx="58" cy="26" r="16"/></g>' +
+    '<path d="M54 58 L36 78 L48 78 L42 94 L64 70 L52 70 Z" fill="#FFD400"/></svg>';
+}
+function arrowSvg(deg) {
+  return '<svg viewBox="0 0 100 100" style="transform:rotate(' + deg + 'deg)">' +
+    '<g stroke="#fff" stroke-width="9" stroke-linecap="round" fill="none">' +
+    '<line x1="50" y1="22" x2="50" y2="78"/></g>' +
+    '<g fill="#fff"><path d="M50 4 L34 26 L66 26 Z"/>' +
+    '<path d="M50 96 L34 74 L66 74 Z"/></g></svg>';
+}
+function pickIcon(code) {
+  var s = iconSun('#FFD400'), sc = iconSunCloud(), c = iconCloud('#fff'),
+      r = iconRain(), sn = iconSnow('#fff'), st = iconStorm();
+  if (code === 0) return s;
+  if (code === 1 || code === 2) return sc;
+  if (code === 3 || code === 45 || code === 48) return c;
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return r;
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return sn;
+  if (code >= 95) return st;
+  return sc;
+}
+function loadWeather(lat, lon) {
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat +
-            '&longitude=' + lon +
-            '&current=temperature_2m,weather_code&timezone=auto';
-  getJSON(url, function (err, data) {
-    var box = document.getElementById('box');
-    if (err || !data || !data.current) {
-      box.innerHTML = '<div class="err">--\u00B0</div><div class="city">нет данных</div>';
-      return;
-    }
-    var t = Math.round(data.current.temperature_2m);
-    var icon = wmoIcon(data.current.weather_code);
-    box.innerHTML = '<div class="temp">' + icon + ' ' + t + '\u00B0</div>' +
-                    '<div class="city">' + lat.toFixed(2) + ', ' + lon.toFixed(2) + '</div>';
-  });
+    '&longitude=' + lon +
+    '&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m' +
+    '&timezone=auto';
+  var x = new XMLHttpRequest();
+  x.open('GET', url, true);
+  x.timeout = 15000;
+  x.onload = function () {
+    try {
+      var d = JSON.parse(x.responseText).current;
+      document.getElementById('temp').innerHTML = Math.round(d.temperature_2m) + '&deg;';
+      document.getElementById('icon').innerHTML = pickIcon(d.weather_code);
+      document.getElementById('windspeed').innerHTML =
+        Math.round(d.wind_speed_10m) + ' <span>м/с</span>';
+      document.getElementById('windarrow').innerHTML = arrowSvg((d.wind_direction_10m + 180) % 360);
+      document.getElementById('geo').innerHTML = lat.toFixed(2) + ', ' + lon.toFixed(2);
+    } catch (e) { document.getElementById('geo').innerHTML = 'ошибка данных'; }
+  };
+  x.onerror = function () { document.getElementById('geo').innerHTML = 'нет связи'; };
+  x.send();
 }
-
-function start() {
-  if (FIXED_LAT !== null && FIXED_LON !== null) {
-    showTemp(FIXED_LAT, FIXED_LON);
-    return;
-  }
-  // геолокация по IP: основной сервис
-  getJSON('https://ipapi.co/json/', function (err1, d1) {
-    if (!err1 && d1 && d1.latitude && d1.longitude) {
-      showTemp(d1.latitude, d1.longitude);
-      return;
-    }
-    // запасной сервис
-    getJSON('http://ip-api.com/json/?fields=lat,lon', function (err2, d2) {
-      if (!err2 && d2 && d2.lat && d2.lon) {
-        showTemp(d2.lat, d2.lon);
-        return;
-      }
-      // запасной город
-      showTemp(FALLBACK_LAT, FALLBACK_LON);
-    });
-  });
+function getPos() {
+  var x = new XMLHttpRequest();
+  x.open('GET', 'https://ipapi.co/json/', true);
+  x.timeout = 8000;
+  x.onload = function () {
+    try {
+      var d = JSON.parse(x.responseText);
+      if (d.latitude) { loadWeather(d.latitude, d.longitude); return; }
+    } catch (e) {}
+    loadWeather(55.03, 82.92);
+  };
+  x.onerror = function () { loadWeather(55.03, 82.92); };
+  x.send();
 }
-
-start();
-setInterval(start, REFRESH_MS);
-setTimeout(function () { location.reload(); }, RELOAD_MS);
+getPos();
+setInterval(getPos, 3600000);
+setTimeout(function () { location.reload(); }, 21600000);
 </script>
 </body>
 </html>
